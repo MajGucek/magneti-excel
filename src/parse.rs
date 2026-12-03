@@ -594,7 +594,7 @@ pub fn parse_razpolozljiva_zaloga_file(path: PathBuf) -> Result<Vec<Razpolozljiv
     let mut row_data = Vec::new();
     let mut workbook = open_workbook_auto(path)?;
     let range= workbook.worksheet_range(workbook.sheet_names().get(0).ok_or("Workbook has no sheets")?)?;
-    let mut zaloga_100_map: HashMap<i64, (String, f64)> = HashMap::new();
+    let mut zaloga_100_map: HashMap<i64, (Vec<String>, f64)> = HashMap::new();
     log::info!("Started parsing zaloga100");
     for row in range.rows().skip(1) {
         let material = row.get(0)
@@ -614,17 +614,25 @@ pub fn parse_razpolozljiva_zaloga_file(path: PathBuf) -> Result<Vec<Razpolozljiv
 
         let entry = zaloga_100_map
             .entry(material)
-            .or_insert((String::new(), 0.));
+            .or_insert((Vec::new(), 0.));
         (*entry).1 += razpolozljiva_zaloga;
-        (*entry).0 = lokacija;
+
+        // same material can be on more locations, keep all of them (no duplicates, no empty)
+        let dont_add = lokacija.is_empty() || (*entry).0.iter().any(|lok| {
+            lok.to_lowercase().eq(lokacija.to_lowercase().as_str())
+        });
+        if !dont_add {
+            (*entry).0.push(lokacija);
+        }
 
     }
 
-    zaloga_100_map.into_iter().for_each(|(material, (lokacija, razpolozljiva_zaloga))| {
+    zaloga_100_map.into_iter().for_each(|(material, (mut lokacije, razpolozljiva_zaloga))| {
+       lokacije.sort();
        row_data.push(RazpolozljivaZalogaRow {
            material,
            razpolozljiva_zaloga,
-           lokacija,
+           lokacija: lokacije.join(", "),
        })
     });
 
